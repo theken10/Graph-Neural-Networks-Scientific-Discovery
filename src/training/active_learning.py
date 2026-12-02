@@ -19,6 +19,20 @@ from src.evaluation.metrics import evaluate
 from src.evaluation.uncertainty import mc_predict
 
 
+def validate_args(args, parser):
+    """Reject configurations that could create an empty labelled set or a stalled loop."""
+    if not 0 < args.init_frac < args.max_frac <= 1:
+        parser.error("require 0 < --init-frac < --max-frac <= 1")
+    if not 0 < args.step_frac <= 1:
+        parser.error("--step-frac must be in (0, 1]")
+    if args.pool_size < 1:
+        parser.error("--pool-size must be at least 1")
+    if args.epochs < 1:
+        parser.error("--epochs must be at least 1")
+    if args.mc_samples < 1:
+        parser.error("--mc-samples must be at least 1")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default="gin", choices=["gcn", "gat", "gin", "mpnn"])
@@ -33,6 +47,7 @@ def main():
     ap.add_argument("--out", default="results")
     ap.add_argument("--smoke", action="store_true")
     a = ap.parse_args()
+    validate_args(a, ap)
 
     dev = get_device()
     ds = load_qm9(a.root)
@@ -40,13 +55,16 @@ def main():
     if a.smoke:
         tr_all, va, te, a.epochs = tr_all[:4000], va[:500], te[:500], 2
     n_all = len(tr_all)
+    if n_all == 0:
+        ap.error("the training split is empty; check the dataset and split configuration")
     out = {}
 
     for strategy in ["random", "uncertainty"]:
         set_seed(a.seed)
         g = torch.Generator().manual_seed(a.seed)
         perm = tr_all[torch.randperm(n_all, generator=g)]
-        k0 = int(a.init_frac * n_all)
+        # Keep at least one labelled molecule for very small training pools.
+        k0 = min(max(1, int(a.init_frac * n_all)), n_all)
         labelled, pool = perm[:k0], perm[k0:]
         rows = []
         while True:
@@ -59,7 +77,8 @@ def main():
             print(f"[{strategy}] n={len(labelled):6d} test MAE {m['mae']:.4f} eV", flush=True)
             if len(labelled) >= a.max_frac * n_all or len(pool) == 0:
                 break
-            k = min(int(a.step_frac * n_all), len(pool))
+            # int(step_frac * n_all) can be zero on small datasets, stalling the loop.
+            k = min(max(1, int(a.step_frac * n_all)), len(pool))
             if strategy == "random":
                 pick = torch.randperm(len(pool), generator=g)[:k]
             else:
