@@ -18,11 +18,17 @@ class SelectTarget:
 
 
 def load_qm9(root="data/QM9", target=GAP_IDX):
+    if not isinstance(target, int) or target < 0:
+        raise ValueError("target must be a non-negative integer")
     return QM9(root, transform=SelectTarget(target))
 
 
 def make_splits(n, seed=42, n_train=110_000, n_val=10_000):
     """Fixed split (seed 42) shared by EVERY model so comparisons are fair."""
+    if n <= 0:
+        raise ValueError("dataset size n must be positive")
+    if n_train <= 0 or n_val < 0 or n_train + n_val > n:
+        raise ValueError("require n_train > 0, n_val >= 0, and n_train + n_val <= n")
     g = torch.Generator().manual_seed(seed)
     perm = torch.randperm(n, generator=g)
     return perm[:n_train], perm[n_train:n_train + n_val], perm[n_train + n_val:]
@@ -30,16 +36,31 @@ def make_splits(n, seed=42, n_train=110_000, n_val=10_000):
 
 def train_subset(train_idx, frac):
     """Nested subsets: the 10% set is contained in the 25% set, etc."""
+    if not 0 < frac <= 1:
+        raise ValueError("training fraction must be in the interval (0, 1]")
+    if len(train_idx) == 0:
+        raise ValueError("train_idx must contain at least one sample")
     k = max(1, int(round(frac * len(train_idx))))
     return train_idx[:k]
 
 
 def target_stats(ds, idx, target=GAP_IDX):
+    if len(idx) == 0:
+        raise ValueError("cannot compute target statistics from an empty training subset")
     y = ds._data.y[:, target][idx]
-    return y.mean().item(), y.std().item()
+    mean, std = y.mean().item(), y.std().item()
+    if not torch.isfinite(torch.tensor(mean)) or not torch.isfinite(torch.tensor(std)):
+        raise ValueError("target statistics must be finite")
+    if std <= 0:
+        raise ValueError("target standard deviation must be positive for normalization")
+    return mean, std
 
 
 def get_loaders(ds, tr, va, te, batch_size=128, num_workers=0):
+    if batch_size <= 0:
+        raise ValueError("batch_size must be positive")
+    if len(tr) == 0:
+        raise ValueError("training indices must contain at least one sample")
     mk = lambda i, sh: DataLoader(ds[i], batch_size=batch_size, shuffle=sh, num_workers=num_workers)
     return mk(tr, True), mk(va, False), mk(te, False)
 
