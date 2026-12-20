@@ -1,9 +1,11 @@
 """Tests for deterministic QM9 splits and nested training subsets."""
 import unittest
+from unittest.mock import patch
 
+import numpy as np
 import torch
 
-from src.datasets.qm9 import make_splits, train_subset
+from src.datasets.qm9 import GAP_IDX, SelectTarget, load_qm9, make_splits, train_subset
 
 
 class QM9SplitTests(unittest.TestCase):
@@ -50,6 +52,27 @@ class QM9SplitTests(unittest.TestCase):
             with self.subTest(fraction=fraction):
                 with self.assertRaises(ValueError):
                     train_subset(torch.arange(10), fraction)
+
+
+class QM9TargetValidationTests(unittest.TestCase):
+    def test_default_target_is_gap_index(self):
+        self.assertEqual(SelectTarget().idx, GAP_IDX)
+
+    def test_accepts_python_and_numpy_integer_indices(self):
+        self.assertEqual(SelectTarget(2).idx, 2)
+        self.assertEqual(SelectTarget(np.int64(3)).idx, 3)
+
+    def test_rejects_invalid_target_indices(self):
+        for target in (True, False, -1, 1.5, "4", None):
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(ValueError, "non-negative integer"):
+                    SelectTarget(target)
+
+    def test_loader_rejects_invalid_target_before_dataset_initialization(self):
+        with patch("src.datasets.qm9.QM9") as qm9:
+            with self.assertRaisesRegex(ValueError, "non-negative integer"):
+                load_qm9(target=True)
+            qm9.assert_not_called()
 
 
 if __name__ == "__main__":

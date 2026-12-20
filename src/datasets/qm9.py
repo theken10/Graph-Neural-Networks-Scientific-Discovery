@@ -1,4 +1,6 @@
 """QM9 loading, fixed splits, nested training subsets, target normalisation."""
+import operator
+
 import torch
 from torch_geometric.datasets import QM9
 from torch_geometric.loader import DataLoader
@@ -6,11 +8,24 @@ from torch_geometric.loader import DataLoader
 GAP_IDX = 4  # HOMO-LUMO gap (eV) in PyG's QM9 target ordering
 
 
+def _validate_target_index(target):
+    """Return a Python int for a non-negative integer QM9 target index."""
+    if isinstance(target, bool):
+        raise ValueError("target must be a non-negative integer")
+    try:
+        index = operator.index(target)
+    except TypeError as exc:
+        raise ValueError("target must be a non-negative integer") from exc
+    if index < 0:
+        raise ValueError("target must be a non-negative integer")
+    return index
+
+
 class SelectTarget:
     """Keep a single regression target as data.y with shape [1, 1]."""
 
     def __init__(self, idx=GAP_IDX):
-        self.idx = idx
+        self.idx = _validate_target_index(idx)
 
     def __call__(self, data):
         data.y = data.y[:, self.idx:self.idx + 1]
@@ -18,8 +33,6 @@ class SelectTarget:
 
 
 def load_qm9(root="data/QM9", target=GAP_IDX):
-    if not isinstance(target, int) or target < 0:
-        raise ValueError("target must be a non-negative integer")
     return QM9(root, transform=SelectTarget(target))
 
 
