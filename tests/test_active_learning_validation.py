@@ -43,6 +43,20 @@ class ActiveLearningArgumentTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             validate_args(make_args(mc_samples=0), argparse.ArgumentParser())
 
+    def test_integer_options_reject_booleans_and_floats(self):
+        for field in ("pool_size", "epochs", "mc_samples"):
+            for value in (True, 2.5):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(SystemExit):
+                        validate_args(make_args(**{field: value}), argparse.ArgumentParser())
+
+    def test_fraction_options_reject_non_finite_and_boolean_values(self):
+        for field in ("init_frac", "step_frac", "max_frac"):
+            for value in (float("nan"), float("inf"), True):
+                with self.subTest(field=field, value=value):
+                    with self.assertRaises(SystemExit):
+                        validate_args(make_args(**{field: value}), argparse.ArgumentParser())
+
 
 if __name__ == "__main__":
     unittest.main()

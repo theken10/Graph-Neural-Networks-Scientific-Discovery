@@ -8,7 +8,7 @@ more molecules, chosen either
    uncertainty : the molecules with the highest MC-Dropout predictive std.
 Run:  python -m src.training.active_learning --model gin --seed 0
 """
-import argparse, json, os
+import argparse, json, math, os
 import torch
 from torch_geometric.loader import DataLoader
 from src.utils import set_seed, get_device
@@ -20,17 +20,23 @@ from src.evaluation.uncertainty import mc_predict
 
 
 def validate_args(args, parser):
-    """Reject configurations that could create an empty labelled set or a stalled loop."""
+    """Reject invalid numeric types and configurations before loading QM9."""
+    for name in ("pool_size", "epochs", "mc_samples"):
+        value = getattr(args, name)
+        if isinstance(value, bool) or not isinstance(value, int):
+            parser.error(f"--{name.replace('_', '-')} must be an integer")
+        if value < 1:
+            parser.error(f"--{name.replace('_', '-')} must be at least 1")
+
+    for name in ("init_frac", "step_frac", "max_frac"):
+        value = getattr(args, name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            parser.error(f"--{name.replace('_', '-')} must be a finite number")
+
     if not 0 < args.init_frac < args.max_frac <= 1:
         parser.error("require 0 < --init-frac < --max-frac <= 1")
     if not 0 < args.step_frac <= 1:
         parser.error("--step-frac must be in (0, 1]")
-    if args.pool_size < 1:
-        parser.error("--pool-size must be at least 1")
-    if args.epochs < 1:
-        parser.error("--epochs must be at least 1")
-    if args.mc_samples < 1:
-        parser.error("--mc-samples must be at least 1")
 
 
 def main():
