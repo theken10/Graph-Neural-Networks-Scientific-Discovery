@@ -9,6 +9,7 @@ more molecules, chosen either
 Run:  python -m src.training.active_learning --model gin --seed 0
 """
 import argparse, json, os
+import math
 import torch
 from torch_geometric.loader import DataLoader
 from src.utils import set_seed, get_device
@@ -31,6 +32,14 @@ def validate_args(args, parser):
         parser.error("--epochs must be at least 1")
     if args.mc_samples < 1:
         parser.error("--mc-samples must be at least 1")
+
+
+def next_query_size(n_labelled, n_pool, n_total, step_frac, max_frac):
+    """Return an acquisition size that cannot exceed the configured label budget."""
+    target_size = math.ceil(max_frac * n_total)
+    remaining_budget = max(0, target_size - n_labelled)
+    requested = max(1, int(step_frac * n_total))
+    return min(requested, remaining_budget, n_pool)
 
 
 def main():
@@ -77,8 +86,9 @@ def main():
             print(f"[{strategy}] n={len(labelled):6d} test MAE {m['mae']:.4f} eV", flush=True)
             if len(labelled) >= a.max_frac * n_all or len(pool) == 0:
                 break
-            # int(step_frac * n_all) can be zero on small datasets, stalling the loop.
-            k = min(max(1, int(a.step_frac * n_all)), len(pool))
+            k = next_query_size(len(labelled), len(pool), n_all, a.step_frac, a.max_frac)
+            if k == 0:
+                break
             if strategy == "random":
                 pick = torch.randperm(len(pool), generator=g)[:k]
             else:

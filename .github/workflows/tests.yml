@@ -24,11 +24,17 @@ jobs:
       - name: Install CPU PyTorch
         run: |
           python -m pip install --upgrade pip
-          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          # Keep the framework version reproducible; an unpinned install selected
+          # torch 2.16.0+cpu, which is not compatible with the installed PyG API.
+          python -m pip install "torch==2.12.0" --index-url https://download.pytorch.org/whl/cpu
 
       - name: Install test dependencies
         run: |
-          python -m pip install torch-geometric numpy scipy scikit-learn
+          python -m pip install "torch-geometric==2.8.1" numpy scipy scikit-learn
+
+      - name: Verify PyTorch and PyG runtime
+        run: |
+          python -c "import torch; import torch_geometric; assert callable(torch.jit.script); print(f'torch={torch.__version__}, torch_geometric={torch_geometric.__version__}')"
 
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
